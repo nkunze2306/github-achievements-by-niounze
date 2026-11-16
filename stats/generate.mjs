@@ -485,7 +485,7 @@ function demoData() {
 
 // ---------------------------------------------------------------- Rendern
 
-const C = { card: '#121212', line: '#262626', text: '#ffffff', mute: '#9a9a9a', dim: '#6a6a6a', track: '#2a2a2a', bar: '#2f3340',
+const C = { bg: '#070707', card: '#121212', line: '#262626', text: '#ffffff', mute: '#9a9a9a', dim: '#6a6a6a', track: '#2a2a2a', bar: '#2f3340',
   green: '#34f5a0', purple: '#b794ff', blue: '#38bdf8', pink: '#ff5c9a', yellow: '#fbbf24' };
 const W = 720, M = 1, G = 12, CW = W - 2 * M, PAD = 22;
 
@@ -1127,7 +1127,13 @@ function render(d) {
   parts.push(text(M, y + 4, 'Pretty GitHub Profile by niounze', { size: 10.5, fill: C.dim }));
   const H = y + 14;
 
-  const HEAD = headroom(), body = `${parts.join('\n')}\n${themeSvg(W, H)}`;
+  // Solid dark background behind everything, so the image looks the same on GitHub's light and dark theme. Without it the gaps between the cards
+  // are transparent: white text (name, ...) vanishes on a light page and the decoration floats on white. It sits inside the headroom shift on
+  // purpose: the sakura strip above the content stays transparent.
+  // The theme layers (mist, darkening) are plain rectangles, so they are clipped to the same rounded shape (open at the top over the sakura strip).
+  const HEAD = headroom(), theme = themeSvg(W, H);
+  const themed = theme ? `<clipPath id="statsBgClip"><rect y="${-HEAD}" width="${W}" height="${H + HEAD}" rx="20"/></clipPath><g clip-path="url(#statsBgClip)">${theme}</g>` : '';
+  const body = `<rect width="${W}" height="${H}" rx="20" fill="${C.bg}"/>\n${parts.join('\n')}\n${themed}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H + HEAD}" viewBox="0 0 ${W} ${H + HEAD}" font-family="'Space Grotesk', 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif">
 ${fontStyle()}
 ${HEAD ? `<g transform="translate(0 ${HEAD})">${body}</g>` : body}
