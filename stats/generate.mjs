@@ -868,26 +868,26 @@ function render(d) {
   }
   y += R1 + G;
 
-  // the card leaves Markdown out, the website behind it lists every language; "Other" goes last so it only shows up once
+  // the card leaves Markdown out, the website behind it lists every language; "Other" (unlisted file types) goes last
   const codeLines = (d.linesByLanguage || []).filter((l) => l.name !== 'Markdown').sort((a, b) => (a.name === 'Other') - (b.name === 'Other'));
   if (codeLines.length) {
-    const top = codeLines.slice(0, 6), rest = codeLines.slice(6).reduce((s, l) => s + l.lines, 0);
-    const parts6 = rest ? [...top.slice(0, 5), { name: 'Other', color: '#8b8b8b', lines: rest + top[5].lines }] : top;
-    const sum = parts6.reduce((s, l) => s + l.lines, 0) || 1, RL = 142, bw = CW - 2 * PAD;
+    const COLS = 6, ROW = 40, extra = (Math.ceil(codeLines.length / COLS) - 1) * ROW;
+    const sum = codeLines.reduce((s, l) => s + l.lines, 0) || 1, RL = 142 + extra, bw = CW - 2 * PAD;
     parts.push(card(M, y, CW, RL, 'Lines of code · by language', C.pink, `${short(sum)} counted · estimated for small commits`));
     let bx = M + PAD;
-    parts6.forEach((l) => { const w = Math.max(3, (bw * l.lines) / sum); parts.push(`<rect x="${bx}" y="${y + 44}" width="${Math.max(1, w - 2)}" height="10" rx="3" fill="${vivid(l.color)}"/>`); bx += w; });
-    const iw = bw / parts6.length;
-    parts6.forEach((l, i) => {
-      const lx = M + PAD + i * iw;
-      parts.push(`<circle cx="${lx + 4}" cy="${y + 73}" r="4" fill="${vivid(l.color)}"/>`);
-      parts.push(text(lx + 13, y + 77, l.name, { size: 12, fill: C.text, weight: 700 }));
-      parts.push(text(lx + 13, y + 94, `${short(l.lines)} · ${Math.round((l.lines / sum) * 100)}%`, { size: 11, fill: C.dim }));
+    // every segment gets 3px and the rest of the bar is shared by size, so tiny ones stay visible and the bar never outgrows the card
+    codeLines.forEach((l) => { const w = 3 + ((bw - 3 * codeLines.length) * l.lines) / sum; parts.push(`<rect x="${bx}" y="${y + 44}" width="${Math.max(1, w - 2)}" height="10" rx="${Math.min(3, w / 3)}" fill="${vivid(l.color)}"/>`); bx += w; });
+    const iw = bw / COLS;
+    codeLines.forEach((l, i) => {
+      const lx = M + PAD + (i % COLS) * iw, ly = y + Math.floor(i / COLS) * ROW, p = (l.lines / sum) * 100;
+      parts.push(`<circle cx="${lx + 4}" cy="${ly + 73}" r="4" fill="${vivid(l.color)}"/>`);
+      parts.push(text(lx + 13, ly + 77, l.name.length > 15 ? `${l.name.slice(0, 14)}…` : l.name, { size: 12, fill: C.text, weight: 700 }));
+      parts.push(text(lx + 13, ly + 94, `${short(l.lines)} · ${p >= 1 ? Math.round(p) : p >= 0.1 ? p.toFixed(1) : '<0.1'}%`, { size: 11, fill: C.dim }));
     });
     if (d.linesFilter?.on) {
       const t = d.linesFilter.threshold;
-      parts.push(text(M + PAD, y + 116, `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …),`, { size: 9.5, fill: C.dim }));
-      parts.push(text(M + PAD, y + 130, `data and exports (.csv .svg .fbx …), licences. ${num(d.linesFilter.removed)} lines left out. Commits under ${t} lines are taken as they are.`, { size: 9.5, fill: C.dim }));
+      parts.push(text(M + PAD, y + 116 + extra, `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …),`, { size: 9.5, fill: C.dim }));
+      parts.push(text(M + PAD, y + 130 + extra, `data and exports (.csv .svg .fbx …), licences. ${num(d.linesFilter.removed)} lines left out. Commits under ${t} lines are taken as they are.`, { size: 9.5, fill: C.dim }));
     }
     y += RL + G;
   }
