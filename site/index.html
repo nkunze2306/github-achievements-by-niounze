@@ -287,7 +287,8 @@ function render(d) {
   // languages
   const byLines = !!(d.linesByLanguage && d.linesByLanguage.length);
   const langs = (byLines ? d.linesByLanguage.map((l) => ({ name: l.name, color: l.color, size: l.lines })) : d.languages).map((l) => ({ ...l, color: vivid(l.color) })), lt = langs.reduce((s, l) => s + l.size, 0) || 1;
-  const share = (l) => Math.round((l.size / lt) * 100) || '<1';
+  const pct = (p) => (p >= 1 ? Math.round(p) : p >= 0.1 ? p.toFixed(1) : '<0.1'); // small shares keep a decimal
+  const share = (l) => pct((l.size / lt) * 100);
   const lf = d.linesFilter;
   const notCounted = lf && lf.on ? `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …), data and exports (.csv .svg .fbx …), licences. ${fmt(lf.removed)} lines left out. Commits under ${lf.threshold} lines are taken as they are.` : '';
   const seg = langs.map((l, i) => `<i style="flex:${l.size};background:${l.color};transition-delay:${i * 60}ms" ${tip(`${l.name} · ${share(l)}%`)}></i>`).join('');
@@ -339,7 +340,7 @@ function render(d) {
     const kaxis = k.daily.map((x) => `<span>${Number(x.date.slice(8))}</span>`).join('');
     const list = (items) => {
       const tot = items.reduce((s2, x) => s2 + x.sec, 0) || 1, mx = Math.max(1, ...items.map((x) => x.sec));
-      return items.map((x) => `<div class="repo" style="grid-template-columns:130px 1fr 110px" ${tip(`${x.name}: ${dur(x.sec)}`)}><span>${esc(x.name)}</span><div class="track"><div class="fill" style="--w:${(x.sec / mx) * 100}%"></div></div><span>${dur(x.sec)} · ${Math.round((x.sec / tot) * 100) || '<1'}%</span></div>`).join('');
+      return items.map((x) => `<div class="repo" style="grid-template-columns:130px 1fr 110px" ${tip(`${x.name}: ${dur(x.sec)}`)}><span>${esc(x.name)}</span><div class="track"><div class="fill" style="--w:${(x.sec / mx) * 100}%"></div></div><span>${dur(x.sec)} · ${pct((x.sec / tot) * 100)}%</span></div>`).join('');
     };
     const since = new Date(k.trackedSince + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     const bestTxt = k.best ? `Best day: ${new Date(k.best.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${dur(k.best.sec)}` : '';
