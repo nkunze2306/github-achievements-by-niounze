@@ -49,6 +49,10 @@ inputs:
     description: 'Optional. Extra paths that never count as lines of code, comma separated, for example "Assets/ThirdParty/**,*.dump.txt". Generated files, dependencies, lock files and Unity/Unreal project files are already left out.'
     required: false
     default: ''
+  card-hide-languages:
+    description: 'Comma separated languages left off the stats card, for example "Markdown,Text". The website still lists them. Empty shows everything.'
+    required: false
+    default: 'Markdown'
   line-filter:
     description: 'Set to "off" to count the raw numbers GitHub reports (including generated and imported files)'
     required: false
@@ -85,6 +89,7 @@ runs:
         DASHBOARD_VISITS: ${{ inputs.dashboard-visits }}
         INPUT_TIMEZONE: ${{ inputs.timezone }}
         STATS_EXCLUDE: ${{ inputs.exclude-lines }}
+        STATS_CARD_HIDE: ${{ inputs.card-hide-languages }}
         LINES_FILTER: ${{ inputs.line-filter == 'off' && '0' || '1' }}
       run: |
         if [ -n "$INPUT_TIMEZONE" ]; then export ACH_TZ="$INPUT_TIMEZONE" STATS_TZ="$INPUT_TIMEZONE"; fi
