@@ -208,6 +208,7 @@ The first run can take a few minutes for big accounts, because every branch of e
 | `output-dir` | `.` | folder for generated files **and** your own config files (`theme.json`, `intro.json`, ...) |
 | `commit` | `false` | `true` commits and pushes the generated files (needs `contents: write`) |
 | `timezone` | config default | time zone for night, early and weekend commits, for example `Europe/Berlin` |
+| `card-hide-languages` | `Markdown` | comma separated languages left off the stats card (the website still lists them) |
 | `wakatime-key` | none | optional WakaTime key: adds coding time, language and editor cards and 3 achievements |
 | `gitlab-sources` | none | optional JSON list of GitLab hosts and tokens, see below |
 | `gitlab-author-emails` | none | your commit e-mails on GitLab |

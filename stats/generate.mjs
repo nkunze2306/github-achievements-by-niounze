@@ -21,6 +21,14 @@ const OUT_JSON = process.env.STATS_JSON || join(DIR, 'stats.json');
 const WAKA_KEY = (process.env.WAKATIME_API_KEY || '').trim();
 const TOKENS_FILE = process.env.STATS_TOKENS || join(DIR, 'tokens.json'); // wird lokal von track-tokens.mjs gepflegt
 const WAKA_FILE = process.env.STATS_WAKA || join(DIR, 'wakatime.json'); // Tageswerte, werden Lauf für Lauf aufsummiert
+// languages left off the stats card (the website lists everything)
+const CARD_HIDE = new Set((process.env.STATS_CARD_HIDE ?? 'Markdown').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+const onCard = (l) => !CARD_HIDE.has(l.name.toLowerCase());
+// file types GitHub has no colour for, and colours too dark for the card (they would all turn grey)
+const OWN_COLORS = {
+  CSS: '#38bdf8', JSON: '#ff9f1c', XML: '#f9a8d4', YAML: '#e879f9', Markdown: '#6b8afd', Text: '#fde68a', plist: '#7dd3c0', TOML: '#c2703d',
+  C: '#5c9ded', ShaderLab: '#4ade80', Other: '#d6b48c',
+};
 const AI_RE =
   /co-authored-by:[^\n]*(claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor|aider|devin)|generated with \[?claude/i;
 
@@ -222,7 +230,7 @@ async function fetchData() {
     if (!mixSum) { byLang.set('Other', (byLang.get('Other') || 0) + rest); continue; }
     for (const [l, n] of mix) byLang.set(l, (byLang.get(l) || 0) + (rest * n) / mixSum);
   }
-  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: langColor.get(name) || '#8b8b8b', lines: Math.round(lines) }))
+  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: OWN_COLORS[name] || langColor.get(name) || '#8b8b8b', lines: Math.round(lines) }))
     .filter((l) => l.lines > 0).sort((a, b) => b.lines - a.lines);
 
   // Sprachen, Sterne, Forks nur aus Repos mit eigener Aktivität bzw. eigenen Originalen
@@ -230,7 +238,7 @@ async function fetchData() {
   const langMap = new Map();
   for (const r of repos.filter((x) => repoCount.has(x.nameWithOwner)))
     for (const e of r.languages.edges) {
-      const l = langMap.get(e.node.name) || { name: e.node.name, color: e.node.color || '#888', size: 0 };
+      const l = langMap.get(e.node.name) || { name: e.node.name, color: OWN_COLORS[e.node.name] || e.node.color || '#888', size: 0 };
       l.size += e.size;
       langMap.set(e.node.name, l);
     }
@@ -868,8 +876,8 @@ function render(d) {
   }
   y += R1 + G;
 
-  // the card leaves Markdown out, the website behind it lists every language; "Other" (unlisted file types) goes last
-  const codeLines = (d.linesByLanguage || []).filter((l) => l.name !== 'Markdown').sort((a, b) => (a.name === 'Other') - (b.name === 'Other'));
+  // "Other" (unlisted file types) goes last
+  const codeLines = (d.linesByLanguage || []).filter(onCard).sort((a, b) => (a.name === 'Other') - (b.name === 'Other'));
   if (codeLines.length) {
     const COLS = 6, ROW = 40, extra = (Math.ceil(codeLines.length / COLS) - 1) * ROW;
     const sum = codeLines.reduce((s, l) => s + l.lines, 0) || 1, RL = 142 + extra, bw = CW - 2 * PAD;
@@ -1009,7 +1017,7 @@ function render(d) {
         parts.push(text(r.x + r.w - PAD, ry + 4, `${dur(it.sec)} · ${Math.round((it.sec / tot) * 100)}%`, { size: 11.5, anchor: 'end', fill: C.text, weight: 600 }));
       });
     };
-    list(k3, 'Time by language', C.yellow, k.languages.filter((l) => l.name !== 'Markdown').slice(0, 5));
+    list(k3, 'Time by language', C.yellow, k.languages.filter(onCard).slice(0, 5));
     list(k4, 'Time by editor', C.purple, k.editors.slice(0, 4));
     y += HL + G;
   }
@@ -1066,7 +1074,7 @@ function render(d) {
   // Languages + Top repos
   const [l1, l2] = rowX([50, 50]);
   const H5 = 190;
-  const langs = d.languages.slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) }));
+  const langs = d.languages.filter(onCard).slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) }));
   const lt = langs.reduce((s, l) => s + l.size, 0) || 1;
   parts.push(card(l1.x, y, l1.w, H5, 'Languages · by code', C.yellow, langs[0] ? `Top: ${langs[0].name}` : ''));
   const lw = l1.w - 2 * PAD - 4 * (langs.length - 1);
