@@ -286,11 +286,12 @@ function render(d) {
 
   // languages
   const byLines = !!(d.linesByLanguage && d.linesByLanguage.length);
-  const langs = (byLines ? d.linesByLanguage.map((l) => ({ name: l.name, color: l.color, size: l.lines })) : d.languages).slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) })), lt = langs.reduce((s, l) => s + l.size, 0) || 1;
+  const langs = (byLines ? d.linesByLanguage.map((l) => ({ name: l.name, color: l.color, size: l.lines })) : d.languages).map((l) => ({ ...l, color: vivid(l.color) })), lt = langs.reduce((s, l) => s + l.size, 0) || 1;
+  const share = (l) => Math.round((l.size / lt) * 100) || '<1';
   const lf = d.linesFilter;
   const notCounted = lf && lf.on ? `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …), data and exports (.csv .svg .fbx …), licences. ${fmt(lf.removed)} lines left out. Commits under ${lf.threshold} lines are taken as they are.` : '';
-  const seg = langs.map((l, i) => `<i style="flex:${l.size};background:${l.color};transition-delay:${i * 60}ms" ${tip(`${l.name} · ${Math.round((l.size / lt) * 100)}%`)}></i>`).join('');
-  const legend = langs.map((l) => `<span><em style="background:${l.color}"></em><b>${esc(l.name)}</b> ${byLines ? short(l.size) + ' · ' : ''}${Math.round((l.size / lt) * 100)}%</span>`).join('');
+  const seg = langs.map((l, i) => `<i style="flex:${l.size};background:${l.color};transition-delay:${i * 60}ms" ${tip(`${l.name} · ${share(l)}%`)}></i>`).join('');
+  const legend = langs.map((l) => `<span><em style="background:${l.color}"></em><b>${esc(l.name)}</b> ${byLines ? short(l.size) + ' · ' : ''}${share(l)}%</span>`).join('');
 
   // monthly
   const mmax = Math.max(1, ...d.monthly.map((m) => m.human + m.ai));
@@ -338,7 +339,7 @@ function render(d) {
     const kaxis = k.daily.map((x) => `<span>${Number(x.date.slice(8))}</span>`).join('');
     const list = (items) => {
       const tot = items.reduce((s2, x) => s2 + x.sec, 0) || 1, mx = Math.max(1, ...items.map((x) => x.sec));
-      return items.map((x) => `<div class="repo" style="grid-template-columns:130px 1fr 110px" ${tip(`${x.name}: ${dur(x.sec)}`)}><span>${esc(x.name)}</span><div class="track"><div class="fill" style="--w:${(x.sec / mx) * 100}%"></div></div><span>${dur(x.sec)} · ${Math.round((x.sec / tot) * 100)}%</span></div>`).join('');
+      return items.map((x) => `<div class="repo" style="grid-template-columns:130px 1fr 110px" ${tip(`${x.name}: ${dur(x.sec)}`)}><span>${esc(x.name)}</span><div class="track"><div class="fill" style="--w:${(x.sec / mx) * 100}%"></div></div><span>${dur(x.sec)} · ${Math.round((x.sec / tot) * 100) || '<1'}%</span></div>`).join('');
     };
     const since = new Date(k.trackedSince + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     const bestTxt = k.best ? `Best day: ${new Date(k.best.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${dur(k.best.sec)}` : '';
@@ -346,7 +347,7 @@ function render(d) {
     wakaHtml = `
     ${card('c4', 'Coding time · all-time', 'blue', '', `<div class="hero" style="font-size:clamp(34px,6vw,44px)">${dur(k.allTimeSec)}</div><div class="sub">tracked since ${since}</div><div class="split"><span>Last 7 days</span><b>${dur(k.last7Sec)}</b></div><div class="split" style="margin-top:8px;border:0;padding-top:0"><span>Daily average</span><b>${dur(k.avgSec)}</b></div><div class="split" style="margin-top:8px;border:0;padding-top:0"><span>Weekly average</span><b>${dur(k.weekAvgSec || k.avgSec * 7)}</b></div>`, 'Total comes directly from WakaTime all-time. The weekly chart and weekly average are calculated from stored daily totals.')}<!--SPLIT-->
     ${card('c7', 'Coding time', 'blue', `<span class="tog"><button data-wview="weeks">Weekly</button><button class="on" data-wview="days">Daily</button></span>`, `<div id="wakaChart"><div class="cols" style="--c:var(--blue)">${kcols}</div><div class="axis thin">${kaxis}</div></div>`)}<!--SPLIT-->
-    ${card('c6', 'Time by language', 'yellow', '', list(k.languages.slice(0, 5)))}
+    ${card('c6', 'Time by language', 'yellow', '', `<div tabindex="0" style="max-height:310px;overflow-y:auto;padding-right:8px">${list(k.languages.filter((x) => x.sec > 0))}</div>`)}
     ${card('c6', 'Time by editor', 'purple', '', list(k.editors.slice(0, 4)))}`;
   }
 

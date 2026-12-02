@@ -868,8 +868,10 @@ function render(d) {
   }
   y += R1 + G;
 
-  if (d.linesByLanguage?.length) {
-    const top = d.linesByLanguage.slice(0, 6), rest = d.linesByLanguage.slice(6).reduce((s, l) => s + l.lines, 0);
+  // the card leaves Markdown out, the website behind it lists every language; "Other" goes last so it only shows up once
+  const codeLines = (d.linesByLanguage || []).filter((l) => l.name !== 'Markdown').sort((a, b) => (a.name === 'Other') - (b.name === 'Other'));
+  if (codeLines.length) {
+    const top = codeLines.slice(0, 6), rest = codeLines.slice(6).reduce((s, l) => s + l.lines, 0);
     const parts6 = rest ? [...top.slice(0, 5), { name: 'Other', color: '#8b8b8b', lines: rest + top[5].lines }] : top;
     const sum = parts6.reduce((s, l) => s + l.lines, 0) || 1, RL = 142, bw = CW - 2 * PAD;
     parts.push(card(M, y, CW, RL, 'Lines of code · by language', C.pink, `${short(sum)} counted · estimated for small commits`));
@@ -1007,7 +1009,7 @@ function render(d) {
         parts.push(text(r.x + r.w - PAD, ry + 4, `${dur(it.sec)} · ${Math.round((it.sec / tot) * 100)}%`, { size: 11.5, anchor: 'end', fill: C.text, weight: 600 }));
       });
     };
-    list(k3, 'Time by language', C.yellow, k.languages.slice(0, 5));
+    list(k3, 'Time by language', C.yellow, k.languages.filter((l) => l.name !== 'Markdown').slice(0, 5));
     list(k4, 'Time by editor', C.purple, k.editors.slice(0, 4));
     y += HL + G;
   }
