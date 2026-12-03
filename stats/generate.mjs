@@ -27,8 +27,11 @@ const onCard = (l) => !CARD_HIDE.has(l.name.toLowerCase());
 // file types GitHub has no colour for, and colours too dark for the card (they would all turn grey)
 const OWN_COLORS = {
   CSS: '#38bdf8', JSON: '#ff9f1c', XML: '#f9a8d4', YAML: '#e879f9', Markdown: '#6b8afd', Text: '#fde68a', plist: '#7dd3c0', TOML: '#c2703d',
-  C: '#5c9ded', ShaderLab: '#4ade80', Other: '#d6b48c',
+  C: '#5c9ded', ShaderLab: '#4ade80', Other: '#d6b48c', SQL: '#e38c00', PowerShell: '#5391fe', Ruby: '#e0555a', Lua: '#7c8cff', Less: '#818cf8',
+  GDScript: '#7aa2f7', TeX: '#84cc16', Gradle: '#22d3ee',
 };
+const SPARE_COLORS = ['#22d3ee', '#a3e635', '#fb7185', '#818cf8', '#fbbf24']; // for names nobody has a colour for
+const colorOf = (name, github) => OWN_COLORS[name] || github || SPARE_COLORS[name.length % SPARE_COLORS.length];
 const AI_RE =
   /co-authored-by:[^\n]*(claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor|aider|devin)|generated with \[?claude/i;
 
@@ -219,7 +222,7 @@ async function fetchData() {
 
   // Zeilen pro Sprache: exakt aus den Dateilisten der geprüften Commits; kleinere Commits werden nach dem Sprachmix ihres Repos verteilt (Schätzung)
   const byLang = new Map(), langColor = new Map();
-  for (const r of repos) for (const e of r.languages.edges) langColor.set(e.node.name, e.node.color || '#888');
+  for (const r of repos) for (const e of r.languages.edges) langColor.set(e.node.name, e.node.color);
   for (const [repo, adds] of repoAdds) {
     const known = repoLang.get(repo) || new Map(), knownSum = [...known.values()].reduce((s, n) => s + n, 0);
     for (const [l, n] of known) byLang.set(l, (byLang.get(l) || 0) + n);
@@ -230,7 +233,7 @@ async function fetchData() {
     if (!mixSum) { byLang.set('Other', (byLang.get('Other') || 0) + rest); continue; }
     for (const [l, n] of mix) byLang.set(l, (byLang.get(l) || 0) + (rest * n) / mixSum);
   }
-  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: OWN_COLORS[name] || langColor.get(name) || '#8b8b8b', lines: Math.round(lines) }))
+  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: colorOf(name, langColor.get(name)), lines: Math.round(lines) }))
     .filter((l) => l.lines > 0).sort((a, b) => b.lines - a.lines);
 
   // Sprachen, Sterne, Forks nur aus Repos mit eigener Aktivität bzw. eigenen Originalen
@@ -238,7 +241,7 @@ async function fetchData() {
   const langMap = new Map();
   for (const r of repos.filter((x) => repoCount.has(x.nameWithOwner)))
     for (const e of r.languages.edges) {
-      const l = langMap.get(e.node.name) || { name: e.node.name, color: OWN_COLORS[e.node.name] || e.node.color || '#888', size: 0 };
+      const l = langMap.get(e.node.name) || { name: e.node.name, color: colorOf(e.node.name, e.node.color), size: 0 };
       l.size += e.size;
       langMap.set(e.node.name, l);
     }
