@@ -6,7 +6,7 @@
     "earlyHours": [5, 8],
     "quickdrawMinutes": 5,
     "monsterPrLines": 5000,
-    "marathonGapMinutes": 15,
+    "marathonGapMinutes": 30,
     "consistentMinHours": 1,
     "bytesPerLine": 40,
     "aiCoAuthorPattern": "co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gemini|cursor|codex|devin)",
@@ -52,7 +52,7 @@
 
     { "id": "pair-programmer", "weight": 6, "group": "ai-time", "name": "Pair Programmer", "metric": "aiCommits", "unit": "AI commits", "tiers": [10, 50, 250, 1000], "color": "ai", "description": "Commits with an AI co-author" },
     { "id": "coding-time", "weight": 7, "group": "ai-time", "name": "Coding Time", "metric": "wakaHours", "unit": "tracked", "format": "hours", "tiers": [10, 50, 100, 500, 1000, 2500, 5000], "color": "time", "requires": "wakatime", "description": "Coding time tracked by WakaTime" },
-    { "id": "marathon", "weight": 3, "group": "ai-time", "name": "Marathon", "metric": "marathonHours", "unit": "session", "format": "hours", "tiers": [4, 8, 12, 24, 48], "color": "time", "requires": "wakatime", "description": "Longest coding session without a break" },
+    { "id": "marathon", "weight": 3, "group": "ai-time", "name": "Marathon", "metric": "marathonHours", "unit": "session", "format": "hours", "tiers": [4, 8, 12, 24, 48], "color": "time", "requires": "wakatime", "description": "Longest coding session without a break (30 min without activity ends it, midnight does not)" },
     { "id": "consistent", "weight": 5, "group": "ai-time", "name": "Consistent", "metric": "consistentDays", "unit": "days", "tiers": [7, 30, 100, 365], "color": "time", "requires": "wakatime", "description": "Days in a row with at least 1 h of coding" },
 
     { "id": "unicorn", "weight": 1, "group": "fun", "name": "Unicorn", "metric": "unicornCommits", "unit": "commits", "tiers": [1], "color": "fun", "description": "A commit on February 29th" },

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { renderPage } from './web/page.mjs';
 import { adjustCommit, flushLines } from './lines.mjs';
 import { collectGitLabCommits } from './gitlab.mjs';
+import { mergeBlocks, longestSession } from './sessions.mjs';
 
 const ICONS = JSON.parse(readFileSync(new URL('./web/icons.json', import.meta.url), 'utf8')); // 12x12 pixel icons, one per achievement id
 const CONFIG = JSON.parse(readFileSync(new URL('./achievements.config.json', import.meta.url), 'utf8'));
@@ -215,29 +216,30 @@ async function collectWaka(stateFile) {
     } catch (e) { console.warn(`WakaTime summaries (${back + 1} days): ${e.message}`); }
   }
   try { st.apiSec = Math.max(st.apiSec, Math.round((await wakaGet('users/current/all_time_since_today')).data.total_seconds || 0)); } catch (e) { console.warn(`WakaTime all-time: ${e.message}`); }
-  // longest session without a break, per finished day (cached, every day is fetched once)
+  // Longest session without a break. A break is `marathonGapMinutes` without activity. Per finished day the activity runs are cached
+  // (every day is fetched once), today is fetched fresh on every run. The runs of all days are joined at the end (sessions.mjs),
+  // so a session across midnight is not cut in two.
+  const gapMin = S.marathonGapMinutes, gap = gapMin * 60;
+  // Another gap: the cached runs do not fit any more, read them again. st.sessions (the old best value per day) stays as a fallback
+  // for days WakaTime does not serve any more (free plan), so an old record is never lost.
+  if (st.gapMinutes !== gapMin) { st.runs = {}; st.gapMinutes = gapMin; }
+  st.runs ||= {};
+  const runsOf = async (d) => mergeBlocks((await wakaGet(`users/current/durations?date=${d}&timezone=${encodeURIComponent(TZ)}`)).data, gap);
+  let todayRuns = [];
+  if (st.days[today] > 0) { try { todayRuns = await runsOf(today); } catch (e) { console.warn(`WakaTime durations ${today}: ${e.message}`); } }
   let fetched = 0;
   for (const d of Object.keys(st.days).sort().reverse()) {
-    if (d >= today || st.sessions[d] !== undefined || st.days[d] <= 0 || fetched >= 40) continue;
-    try {
-      const r = await wakaGet(`users/current/durations?date=${d}&timezone=${encodeURIComponent(TZ)}`);
-      const gap = S.marathonGapMinutes * 60;
-      let best = 0, start = null, end = null;
-      for (const b of [...r.data].sort((x, y) => x.time - y.time)) {
-        if (start !== null && b.time - end <= gap) end = Math.max(end, b.time + b.duration);
-        else { start = b.time; end = b.time + b.duration; }
-        best = Math.max(best, end - start);
-      }
-      st.sessions[d] = Math.round(best);
-      fetched++;
-    } catch (e) { console.warn(`WakaTime durations ${d}: ${e.message}`); break; }
+    if (d >= today || st.runs[d] !== undefined || st.days[d] <= 0 || fetched >= 40) continue;
+    try { st.runs[d] = await runsOf(d); fetched++; } catch (e) { console.warn(`WakaTime durations ${d}: ${e.message}`); break; }
   }
   writeFileSync(stateFile, JSON.stringify(st));
+  const oldBest = Object.entries(st.sessions).filter(([d]) => !st.runs[d]?.length).map(([, s]) => s);
+  const marathonSec = Math.max(longestSession([...Object.values(st.runs).flat(), ...todayRuns], gap), ...oldBest);
   const tracked = Object.values(st.days).reduce((a, b) => a + b, 0);
   const good = Object.entries(st.days).filter(([, s]) => s >= S.consistentMinHours * 3600).map(([d]) => d).sort();
   return {
     wakaHours: (st.apiSec || tracked) / 3600, // same rule as the dashboard: WakaTime's all-time total first (daily sums also contain non-coding categories)
-    marathonHours: Math.max(0, ...Object.values(st.sessions)) / 3600,
+    marathonHours: marathonSec / 3600,
     consistentDays: longestRun(good),
   };
 }
