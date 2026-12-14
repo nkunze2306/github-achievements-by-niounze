@@ -21,6 +21,17 @@ const OUT_JSON = process.env.STATS_JSON || join(DIR, 'stats.json');
 const WAKA_KEY = (process.env.WAKATIME_API_KEY || '').trim();
 const TOKENS_FILE = process.env.STATS_TOKENS || join(DIR, 'tokens.json'); // wird lokal von track-tokens.mjs gepflegt
 const WAKA_FILE = process.env.STATS_WAKA || join(DIR, 'wakatime.json'); // Tageswerte, werden Lauf für Lauf aufsummiert
+// languages left off the stats card (the website lists everything)
+const CARD_HIDE = new Set((process.env.STATS_CARD_HIDE ?? 'Markdown').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+const onCard = (l) => !CARD_HIDE.has(l.name.toLowerCase());
+// file types GitHub has no colour for, and colours too dark for the card (they would all turn grey)
+const OWN_COLORS = {
+  CSS: '#38bdf8', JSON: '#ff9f1c', XML: '#f9a8d4', YAML: '#e879f9', Markdown: '#6b8afd', Text: '#fde68a', plist: '#7dd3c0', TOML: '#c2703d',
+  C: '#5c9ded', ShaderLab: '#4ade80', Other: '#d6b48c', SQL: '#e38c00', PowerShell: '#5391fe', Ruby: '#e0555a', Lua: '#7c8cff', Less: '#818cf8',
+  GDScript: '#7aa2f7', TeX: '#84cc16', Gradle: '#22d3ee',
+};
+const SPARE_COLORS = ['#22d3ee', '#a3e635', '#fb7185', '#818cf8', '#fbbf24']; // for names nobody has a colour for
+const colorOf = (name, github) => OWN_COLORS[name] || github || SPARE_COLORS[name.length % SPARE_COLORS.length];
 const AI_RE =
   /co-authored-by:[^\n]*(claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor|aider|devin)|generated with \[?claude/i;
 
@@ -211,7 +222,7 @@ async function fetchData() {
 
   // Zeilen pro Sprache: exakt aus den Dateilisten der geprüften Commits; kleinere Commits werden nach dem Sprachmix ihres Repos verteilt (Schätzung)
   const byLang = new Map(), langColor = new Map();
-  for (const r of repos) for (const e of r.languages.edges) langColor.set(e.node.name, e.node.color || '#888');
+  for (const r of repos) for (const e of r.languages.edges) langColor.set(e.node.name, e.node.color);
   for (const [repo, adds] of repoAdds) {
     const known = repoLang.get(repo) || new Map(), knownSum = [...known.values()].reduce((s, n) => s + n, 0);
     for (const [l, n] of known) byLang.set(l, (byLang.get(l) || 0) + n);
@@ -222,7 +233,7 @@ async function fetchData() {
     if (!mixSum) { byLang.set('Other', (byLang.get('Other') || 0) + rest); continue; }
     for (const [l, n] of mix) byLang.set(l, (byLang.get(l) || 0) + (rest * n) / mixSum);
   }
-  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: langColor.get(name) || '#8b8b8b', lines: Math.round(lines) }))
+  const linesByLanguage = [...byLang].map(([name, lines]) => ({ name, color: colorOf(name, langColor.get(name)), lines: Math.round(lines) }))
     .filter((l) => l.lines > 0).sort((a, b) => b.lines - a.lines);
 
   // Sprachen, Sterne, Forks nur aus Repos mit eigener Aktivität bzw. eigenen Originalen
@@ -230,7 +241,7 @@ async function fetchData() {
   const langMap = new Map();
   for (const r of repos.filter((x) => repoCount.has(x.nameWithOwner)))
     for (const e of r.languages.edges) {
-      const l = langMap.get(e.node.name) || { name: e.node.name, color: e.node.color || '#888', size: 0 };
+      const l = langMap.get(e.node.name) || { name: e.node.name, color: colorOf(e.node.name, e.node.color), size: 0 };
       l.size += e.size;
       langMap.set(e.node.name, l);
     }
@@ -868,24 +879,26 @@ function render(d) {
   }
   y += R1 + G;
 
-  if (d.linesByLanguage?.length) {
-    const top = d.linesByLanguage.slice(0, 6), rest = d.linesByLanguage.slice(6).reduce((s, l) => s + l.lines, 0);
-    const parts6 = rest ? [...top.slice(0, 5), { name: 'Other', color: '#8b8b8b', lines: rest + top[5].lines }] : top;
-    const sum = parts6.reduce((s, l) => s + l.lines, 0) || 1, RL = 142, bw = CW - 2 * PAD;
+  // "Other" (unlisted file types) goes last
+  const codeLines = (d.linesByLanguage || []).filter(onCard).sort((a, b) => (a.name === 'Other') - (b.name === 'Other'));
+  if (codeLines.length) {
+    const COLS = 6, ROW = 40, extra = (Math.ceil(codeLines.length / COLS) - 1) * ROW;
+    const sum = codeLines.reduce((s, l) => s + l.lines, 0) || 1, RL = 142 + extra, bw = CW - 2 * PAD;
     parts.push(card(M, y, CW, RL, 'Lines of code · by language', C.pink, `${short(sum)} counted · estimated for small commits`));
     let bx = M + PAD;
-    parts6.forEach((l) => { const w = Math.max(3, (bw * l.lines) / sum); parts.push(`<rect x="${bx}" y="${y + 44}" width="${Math.max(1, w - 2)}" height="10" rx="3" fill="${vivid(l.color)}"/>`); bx += w; });
-    const iw = bw / parts6.length;
-    parts6.forEach((l, i) => {
-      const lx = M + PAD + i * iw;
-      parts.push(`<circle cx="${lx + 4}" cy="${y + 73}" r="4" fill="${vivid(l.color)}"/>`);
-      parts.push(text(lx + 13, y + 77, l.name, { size: 12, fill: C.text, weight: 700 }));
-      parts.push(text(lx + 13, y + 94, `${short(l.lines)} · ${Math.round((l.lines / sum) * 100)}%`, { size: 11, fill: C.dim }));
+    // every segment gets 3px and the rest of the bar is shared by size, so tiny ones stay visible and the bar never outgrows the card
+    codeLines.forEach((l) => { const w = 3 + ((bw - 3 * codeLines.length) * l.lines) / sum; parts.push(`<rect x="${bx}" y="${y + 44}" width="${Math.max(1, w - 2)}" height="10" rx="${Math.min(3, w / 3)}" fill="${vivid(l.color)}"/>`); bx += w; });
+    const iw = bw / COLS;
+    codeLines.forEach((l, i) => {
+      const lx = M + PAD + (i % COLS) * iw, ly = y + Math.floor(i / COLS) * ROW, p = (l.lines / sum) * 100;
+      parts.push(`<circle cx="${lx + 4}" cy="${ly + 73}" r="4" fill="${vivid(l.color)}"/>`);
+      parts.push(text(lx + 13, ly + 77, l.name.length > 15 ? `${l.name.slice(0, 14)}…` : l.name, { size: 12, fill: C.text, weight: 700 }));
+      parts.push(text(lx + 13, ly + 94, `${short(l.lines)} · ${p >= 1 ? Math.round(p) : p >= 0.1 ? p.toFixed(1) : '<0.1'}%`, { size: 11, fill: C.dim }));
     });
     if (d.linesFilter?.on) {
       const t = d.linesFilter.threshold;
-      parts.push(text(M + PAD, y + 116, `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …),`, { size: 9.5, fill: C.dim }));
-      parts.push(text(M + PAD, y + 130, `data and exports (.csv .svg .fbx …), licences. ${num(d.linesFilter.removed)} lines left out. Commits under ${t} lines are taken as they are.`, { size: 9.5, fill: C.dim }));
+      parts.push(text(M + PAD, y + 116 + extra, `Not counted: dependencies and build output, lock files, generated and minified code, Unity and IDE project files (.meta .unity .prefab .sln …),`, { size: 9.5, fill: C.dim }));
+      parts.push(text(M + PAD, y + 130 + extra, `data and exports (.csv .svg .fbx …), licences. ${num(d.linesFilter.removed)} lines left out. Commits under ${t} lines are taken as they are.`, { size: 9.5, fill: C.dim }));
     }
     y += RL + G;
   }
@@ -1007,7 +1020,7 @@ function render(d) {
         parts.push(text(r.x + r.w - PAD, ry + 4, `${dur(it.sec)} · ${Math.round((it.sec / tot) * 100)}%`, { size: 11.5, anchor: 'end', fill: C.text, weight: 600 }));
       });
     };
-    list(k3, 'Time by language', C.yellow, k.languages.slice(0, 5));
+    list(k3, 'Time by language', C.yellow, k.languages.filter(onCard).slice(0, 5));
     list(k4, 'Time by editor', C.purple, k.editors.slice(0, 4));
     y += HL + G;
   }
@@ -1064,7 +1077,7 @@ function render(d) {
   // Languages + Top repos
   const [l1, l2] = rowX([50, 50]);
   const H5 = 190;
-  const langs = d.languages.slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) }));
+  const langs = d.languages.filter(onCard).slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) }));
   const lt = langs.reduce((s, l) => s + l.size, 0) || 1;
   parts.push(card(l1.x, y, l1.w, H5, 'Languages · by code', C.yellow, langs[0] ? `Top: ${langs[0].name}` : ''));
   const lw = l1.w - 2 * PAD - 4 * (langs.length - 1);
