@@ -251,6 +251,7 @@ Something specific to your project (an asset pack inside `Assets/`)? Add it with
 
 - **GitHub:** all branches of all repos you can see, commits de-duplicated by id, merge commits excluded from line counts. Numbers are higher than GitHub's own contribution counter.
 - **WakaTime** (optional): `wakatime-key` adds coding time. The free plan only returns a few days, so the daily values are summed up run after run in `wakatime.json`.
+  The **Marathon** achievement is the longest coding session: activity blocks less than `marathonGapMinutes` (30, set in `achievements.config.json`) apart count as one session, also across midnight.
 - **GitLab** (optional): pass hosts and tokens (scope `read_api`) and your commit e-mails. **Only commits whose author e-mail is yours are counted**, merge commits are skipped and nothing is logged except totals.
 
 ```yaml
