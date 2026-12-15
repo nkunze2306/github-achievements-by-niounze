@@ -116,7 +116,7 @@ let cache = { rules: RULES, commits: {} }, dirty = false;
 if (CACHE_FILE && existsSync(CACHE_FILE)) {
   try { const j = JSON.parse(readFileSync(CACHE_FILE, 'utf8')); if (j.rules === RULES && j.commits) cache = j; } catch { /* start fresh */ }
 }
-const stat = { inspected: 0, cached: 0, calls: 0, removed: 0, unverified: 0, bulk: 0, commits: 0 };
+const stat = { inspected: 0, cached: 0, calls: 0, removed: 0, unverified: 0, bulk: 0, commits: 0, degraded: 0, unreadable: 0 };
 
 async function githubFiles(repo, oid) {
   const files = [];
@@ -138,11 +138,21 @@ async function githubFiles(repo, oid) {
   return files;
 }
 
+// files of one commit as [{ path, additions, deletions }], or null when GitHub cannot deliver them
+export async function commitFiles(repo, oid) {
+  return (await githubFiles(repo, oid))?.map((f) => ({ path: f.filename, additions: f.additions || 0, deletions: f.deletions || 0 })) || null;
+}
+
 // returns the commit with additions/deletions reduced to the lines of files that count
+// (history.mjs hands over c.files when it already had to read the file list because GraphQL could not give the line counts)
 export async function adjustCommit(c, repo) {
   if (!TOKEN) return c;
-  return adjustWith(c, async () => (await githubFiles(repo, c.oid))?.map((f) => ({ path: f.filename, additions: f.additions || 0, deletions: f.deletions || 0 })) || null);
+  return adjustWith(c, async () => c.files || (await commitFiles(repo, c.oid)));
 }
+
+// history.mjs: a page of commits had to be read commit by commit / the numbers of a commit could not be read at all
+export function noteDegraded() { stat.degraded++; }
+export function noteUnreadable(repo, oid) { stat.unreadable++; console.warn(`line counts unreadable, commit counted with 0 lines: ${repo}@${String(oid).slice(0, 8)}`); }
 
 // same for any source: getFiles() resolves to [{ path, additions, deletions }] or null when the list cannot be read
 export async function adjustWith(c, getFiles) {
@@ -196,5 +206,11 @@ export function flushLines(label = '') {
   if (!ON) { console.log(`${label}line filter: off`); return; }
   console.log(`${label}line filter: ${stat.removed} lines of generated, vendored or project-setup files are not counted ` +
     `(${stat.inspected} large commits inspected, ${stat.cached} from cache${stat.unverified ? `, ${stat.unverified} could not be read` : ''}${stat.bulk ? `, ${stat.bulk} unreadable bulk imports skipped` : ''})`);
+  if (stat.degraded || stat.unreadable) {
+    const msg = `GitHub could not give the line counts in one go for ${stat.degraded} page(s) of commits, they were read commit by commit` +
+      `${stat.unreadable ? `; ${stat.unreadable} commit(s) could not be read at all and count with 0 lines` : ''}`;
+    console.warn(msg);
+    console.log(`::warning title=Line counts incomplete::${msg}`); // shows up on the run page of GitHub Actions
+  }
   return { ...stat };
 }
