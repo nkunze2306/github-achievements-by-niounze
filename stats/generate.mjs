@@ -1074,32 +1074,15 @@ function render(d) {
     [num(d.reposContrib), { size: 32, weight: 700, fill: C.text, dx: 26 }], [' contributed to', { size: 12, dx: 6 }]]));
   y += H3 + G;
 
-  // Languages + Top repos
-  const [l1, l2] = rowX([50, 50]);
+  // Top repos, full width. (The "Languages · by code" card that sat next to it was removed: the languages already show up as "Lines of code · by language" and "Time by language".)
   const H5 = 190;
-  const langs = d.languages.filter(onCard).slice(0, 6).map((l) => ({ ...l, color: vivid(l.color) }));
-  const lt = langs.reduce((s, l) => s + l.size, 0) || 1;
-  parts.push(card(l1.x, y, l1.w, H5, 'Languages · by code', C.yellow, langs[0] ? `Top: ${langs[0].name}` : ''));
-  const lw = l1.w - 2 * PAD - 4 * (langs.length - 1);
-  let lx = l1.x + PAD;
-  langs.forEach((l) => {
-    const w = (lw * l.size) / lt;
-    parts.push(`<rect x="${lx}" y="${y + 52}" width="${Math.max(6, w)}" height="11" rx="5.5" fill="${l.color}"/>`);
-    lx += Math.max(6, w) + 4;
-  });
-  langs.forEach((l, i) => {
-    const col = i % 2, row = Math.floor(i / 2);
-    const cx = l1.x + PAD + col * ((l1.w - 2 * PAD) / 2), cy = y + 100 + row * 30;
-    parts.push(`<circle cx="${cx + 4}" cy="${cy - 4}" r="4.5" fill="${l.color}"/>`);
-    parts.push(line(cx + 15, cy, [[l.name, { weight: 600, fill: C.text, size: 13 }], [`  ${Math.round((l.size / lt) * 100)}%`, { size: 13 }]]));
-  });
-  parts.push(card(l2.x, y, l2.w, H5, 'Top repos by commits', C.blue));
+  parts.push(card(M, y, CW, H5, 'Top repos by commits', C.blue));
   const tmax = Math.max(1, ...d.topRepos.map((r) => r.count));
   d.topRepos.forEach((r, i) => {
     const ry = y + 66 + i * 24;
-    parts.push(text(l2.x + PAD, ry + 4, r.name.length > 15 ? r.name.slice(0, 14) + '…' : r.name, { size: 12.5, fill: '#e6e6e6' }));
-    parts.push(bar(l2.x + 140, ry - 3, l2.w - 140 - PAD - 40, 8, r.count / tmax, C.blue));
-    parts.push(text(l2.x + l2.w - PAD, ry + 4, num(r.count), { size: 12, anchor: 'end', fill: C.text, weight: 600 }));
+    parts.push(text(M + PAD, ry + 4, r.name.length > 15 ? r.name.slice(0, 14) + '…' : r.name, { size: 12.5, fill: '#e6e6e6' }));
+    parts.push(bar(M + 140, ry - 3, CW - 140 - PAD - 40, 8, r.count / tmax, C.blue));
+    parts.push(text(M + CW - PAD, ry + 4, num(r.count), { size: 12, anchor: 'end', fill: C.text, weight: 600 }));
   });
   y += H5 + G;
 
