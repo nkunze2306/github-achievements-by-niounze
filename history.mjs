@@ -6,7 +6,7 @@
 //   1. the page is asked again (the error is not stable, it hits different commits on different tries)
 //   2. if that does not help, the page is read WITHOUT line counts and the numbers of each commit come from the REST API
 //   3. a commit whose numbers cannot be read at all still counts as a commit, with 0 lines (and is reported)
-import { commitFiles, noteDegraded, noteUnreadable } from './lines.mjs';
+import { commitFiles, noteDegraded, noteUnreadable, noteSkipped } from './lines.mjs';
 
 const query = (withLines) => `query($owner:String!,$name:String!,$ref:String!,$id:ID!,$after:String){ repository(owner:$owner,name:$name){
   ref(qualifiedName:$ref){ target{ ... on Commit{ history(first:100,after:$after,author:{id:$id}){ pageInfo{hasNextPage endCursor}
@@ -48,5 +48,6 @@ export async function readHistory({ gql, repo, branch, userId, maxPages, onCommi
 export function reportSkipped(label, e) {
   const msg = String(e?.message || e).slice(0, 160);
   console.warn(`übersprungen: ${label}: ${msg}`);
+  noteSkipped(label); // makes the daily full recount fail instead of staying green
   console.log(`::warning title=Not counted: ${label}::${msg.replace(/[\r\n%]/g, ' ')}`);
 }

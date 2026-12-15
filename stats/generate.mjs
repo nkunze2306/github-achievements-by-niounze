@@ -9,7 +9,7 @@ import { THEMES } from './themes/index.mjs';
 import { SAKURA_DEFAULTS } from './themes/sakura.mjs';
 import { normalizeTheme } from './theme.mjs';
 import { collectGitLabCommits } from '../gitlab.mjs';
-import { adjustCommit, flushLines, lineFilter } from '../lines.mjs';
+import { adjustCommit, flushLines, lineFilter, noteSkipped } from '../lines.mjs';
 import { readHistory, reportSkipped } from '../history.mjs';
 
 const TOKEN = (process.env.STATS_TOKEN || process.env.GITHUB_TOKEN || '').trim() || undefined;
@@ -260,10 +260,15 @@ async function fetchData() {
   // Gesamtzeilen aller Repos: Summe (Additions + Deletions) der Code-Frequency über alle Autoren
   let linesTotal = 0, linesRepos = 0;
   for (const r of repos.filter((x) => !x.isFork)) {
-    for (let t = 0; t < 6; t++) {
+    const TRIES = lineFilter.strict ? 12 : 6; // the full recount waits longer for GitHub to finish its statistics
+    for (let t = 0; t < TRIES; t++) {
       const res = await fetch(`https://api.github.com/repos/${r.nameWithOwner}/stats/code_frequency`, { headers: { Authorization: `bearer ${TOKEN}` } });
-      if (res.status === 202) { await new Promise((ok) => setTimeout(ok, 2500)); continue; } // GitHub rechnet noch
-      if (res.status !== 200) { console.warn(`Gesamtzeilen übersprungen: ${r.nameWithOwner} (${res.status})`); break; }
+      if (res.status === 202) { // GitHub rechnet noch
+        if (t === TRIES - 1) { console.warn(`Gesamtzeilen übersprungen: ${r.nameWithOwner} (GitHub rechnet noch)`); noteSkipped(`${r.nameWithOwner} (total lines)`); }
+        else await new Promise((ok) => setTimeout(ok, 2500));
+        continue;
+      }
+      if (res.status !== 200) { console.warn(`Gesamtzeilen übersprungen: ${r.nameWithOwner} (${res.status})`); noteSkipped(`${r.nameWithOwner} (total lines, HTTP ${res.status})`); break; }
       const weeks = await res.json();
       if (Array.isArray(weeks) && weeks.length) {
         linesTotal += weeks.reduce((sum, w) => sum + w[1] + w[2], 0); // Deletions sind negativ

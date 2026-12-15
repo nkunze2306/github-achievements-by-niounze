@@ -11,11 +11,16 @@
 //   LINES_UNVERIFIED_CAP=20000  a huge commit whose files cannot be read counts as a bulk import and is not counted
 //   STATS_EXCLUDE=a,b           extra patterns, for example "Assets/MyGenerated/**,*.dump.txt" (* = one folder level, ** = any depth)
 //   LINES_CACHE=path.json       cache file (set by run.mjs); commit contents never change, so cached answers stay valid
+//   LINES_RECOUNT=1             full recount: ignore the cache and read every large commit again (the cache is rewritten), call budget 5000
+//   LINES_STRICT=1              the run ends with exit code 1 when anything could not be read (repo or branch skipped, commit unreadable,
+//                               budget used up). The workflow sets both for the daily full recount, see the `full-recount` input.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const ON = process.env.LINES_FILTER !== '0';
 const THRESHOLD = Number(process.env.LINES_THRESHOLD || 100);
-const MAX_CALLS = Number(process.env.LINES_MAX_CALLS || 800);
+const RECOUNT = process.env.LINES_RECOUNT === '1';
+const STRICT = process.env.LINES_STRICT === '1';
+const MAX_CALLS = Number(process.env.LINES_MAX_CALLS || (RECOUNT ? 5000 : 800));
 const UNVERIFIED_CAP = Number(process.env.LINES_UNVERIFIED_CAP || 20000);
 const TOKEN = (process.env.STATS_TOKEN || process.env.GITHUB_TOKEN || '').trim();
 const CACHE_FILE = process.env.LINES_CACHE || '';
@@ -112,11 +117,12 @@ function projectKind(paths) {
 
 // ---- cache: oid -> [additions, deletions]; reset when the rules change
 const RULES = JSON.stringify([LANGS, ON, THRESHOLD, [...DIRS], [...UNITY_DIRS], [...UNREAL_DIRS], [...NAMES], [...EXT], SUFFIXES, process.env.STATS_EXCLUDE || '']);
-let cache = { rules: RULES, commits: {} }, dirty = false;
-if (CACHE_FILE && existsSync(CACHE_FILE)) {
+let cache = { rules: RULES, commits: {} }, dirty = RECOUNT; // a recount always rewrites the file, so wrong old answers are replaced
+if (CACHE_FILE && existsSync(CACHE_FILE) && !RECOUNT) {
   try { const j = JSON.parse(readFileSync(CACHE_FILE, 'utf8')); if (j.rules === RULES && j.commits) cache = j; } catch { /* start fresh */ }
 }
-const stat = { inspected: 0, cached: 0, calls: 0, removed: 0, unverified: 0, bulk: 0, commits: 0, degraded: 0, unreadable: 0 };
+const stat = { inspected: 0, cached: 0, calls: 0, removed: 0, unverified: 0, bulk: 0, commits: 0, degraded: 0, unreadable: 0, skipped: 0 };
+const skippedList = [];
 
 async function githubFiles(repo, oid) {
   const files = [];
@@ -131,7 +137,7 @@ async function githubFiles(repo, oid) {
         else if (res.status < 500) break;
       } catch { /* HTML error page or network hiccup: try again */ }
     }
-    if (!j) return files.length ? files : null;
+    if (!j) return null; // a half-read file list must not be used (and cached for good) as if it were complete
     files.push(...(j.files || []));
     if ((j.files || []).length < 100) break;
   }
@@ -198,14 +204,27 @@ export function sumCounted(files) {
   for (const f of files) if (!isNoise(f.path, ctx)) { a += f.additions; d += f.deletions; const l = langOf(f.path); langs[l] = (langs[l] || 0) + f.additions; }
   return { additions: a, deletions: d, langs };
 }
-export const lineFilter = { on: ON, threshold: THRESHOLD, maxCalls: MAX_CALLS };
+export const lineFilter = { on: ON, threshold: THRESHOLD, maxCalls: MAX_CALLS, recount: RECOUNT, strict: STRICT };
 export function noteRemoved(n) { stat.removed += n; }
+// a repo, a branch or a whole source (GitLab) that could not be read: the run is incomplete (fails in strict mode)
+export function noteSkipped(label) { stat.skipped++; skippedList.push(String(label)); }
+
+// strict mode: decided when the process ends, so skips noted late in the run (total lines, GitLab) are included too
+const unclean = () => stat.skipped + stat.unreadable + stat.unverified;
+process.on('exit', (code) => {
+  if (!STRICT || code !== 0 || !unclean()) return;
+  const msg = `${stat.skipped} skipped${skippedList.length ? ` (${skippedList.slice(0, 8).join(', ')}${skippedList.length > 8 ? ', ...' : ''})` : ''}, ` +
+    `${stat.unreadable} commit(s) without readable line counts, ${stat.unverified} large commit(s) not verified${stat.calls >= MAX_CALLS ? ' (call budget used up)' : ''}`;
+  console.error(`Full recount is NOT clean: ${msg}`);
+  console.log(`::error title=Full recount not clean::${msg.replace(/[\r\n%]/g, ' ')}`);
+  process.exitCode = 1;
+});
 
 export function flushLines(label = '') {
   if (CACHE_FILE && dirty) { try { writeFileSync(CACHE_FILE, JSON.stringify(cache)); } catch { /* cache is optional */ } }
   if (!ON) { console.log(`${label}line filter: off`); return; }
   console.log(`${label}line filter: ${stat.removed} lines of generated, vendored or project-setup files are not counted ` +
-    `(${stat.inspected} large commits inspected, ${stat.cached} from cache${stat.unverified ? `, ${stat.unverified} could not be read` : ''}${stat.bulk ? `, ${stat.bulk} unreadable bulk imports skipped` : ''})`);
+    `(${stat.inspected} large commits inspected, ${stat.cached} from cache${RECOUNT ? ', full recount' : ''}${stat.unverified ? `, ${stat.unverified} could not be read` : ''}${stat.bulk ? `, ${stat.bulk} unreadable bulk imports skipped` : ''}${stat.skipped ? `, ${stat.skipped} repo(s)/source(s) skipped` : ''})`);
   if (stat.degraded || stat.unreadable) {
     const msg = `GitHub could not give the line counts in one go for ${stat.degraded} page(s) of commits, they were read commit by commit` +
       `${stat.unreadable ? `; ${stat.unreadable} commit(s) could not be read at all and count with 0 lines` : ''}`;
