@@ -209,6 +209,7 @@ The first run can take a few minutes for big accounts, because every branch of e
 | `commit` | `false` | `true` commits and pushes the generated files (needs `contents: write`) |
 | `timezone` | config default | time zone for night, early and weekend commits, for example `Europe/Berlin` |
 | `card-hide-languages` | `Markdown` | comma separated languages left off the stats card (the website still lists them) |
+| `full-recount` | `false` | `true`: ignore and rebuild the line filter cache, read every large commit again, and **fail the run** when anything could not be read. For a daily schedule, see below |
 | `wakatime-key` | none | optional WakaTime key: adds coding time, language and editor cards and 3 achievements |
 | `gitlab-sources` | none | optional JSON list of GitLab hosts and tokens, see below |
 | `gitlab-author-emails` | none | your commit e-mails on GitLab |
@@ -246,6 +247,29 @@ Raw commit numbers include a lot nobody typed: a Unity project added in one comm
 Merge commits never count. A huge commit that cannot be read (for example a private repo without a token) counts as a bulk import and is skipped. The result is cached in `lines-cache.json`, so only new large commits cost API calls. GitLab commits go through the same filter.
 
 Something specific to your project (an asset pack inside `Assets/`)? Add it with `exclude-lines: 'Assets/ThirdParty/**,*.dump.txt'` (`*` = one folder level, `**` = any depth). `line-filter: off` shows the raw numbers. The "total in all repos" figure on the card comes from GitHub's repo statistics for all authors and cannot be filtered.
+
+#### Daily full recount
+
+Every run already counts all repos and branches again (nothing is carried over except the answers for large commits in `lines-cache.json`). A run can still come out incomplete when GitHub or GitLab has a bad moment: the hourly run is tolerant and publishes what it got. Add a second, daily schedule that is strict, so an incomplete count is a **red run** (GitHub mails you) instead of a quiet green one. A strict run that fails does not publish, the next hourly run does.
+
+```yaml
+on:
+  schedule:
+    - cron: '0 * * * *'     # hourly
+    - cron: '17 3 * * *'    # daily full recount
+  workflow_dispatch:
+    inputs:
+      full-recount:
+        description: 'Full recount (ignore the cache, fail when something cannot be read)'
+        type: boolean
+        default: false
+...
+      - uses: nkunze2306/github-achievements-by-niounze@stable
+        with:
+          full-recount: ${{ github.event.schedule == '17 3 * * *' || github.event.inputs.full-recount == 'true' }}
+```
+
+The recount ignores the cache and rebuilds it, so a wrong old answer cannot stay in it. It fails when a repo or branch was skipped, a GitLab source could not be read, a commit has no readable line counts, or the budget of 5000 API calls ran out.
 
 ### Data sources
 

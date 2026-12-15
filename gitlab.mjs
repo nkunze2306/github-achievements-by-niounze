@@ -9,7 +9,7 @@
 // parent count so the callers can leave them out of line statistics, exactly like the GitHub commits.
 // What never happens: no project names, no commit messages and no tokens are logged; the token is only ever sent to the
 // configured host (redirects are not followed, so it cannot leak to another host).
-import { adjustWith, countCall } from './lines.mjs';
+import { adjustWith, countCall, noteSkipped } from './lines.mjs';
 
 const MAX_PAGES = Number(process.env.GITLAB_MAX_PAGES || 50);
 
@@ -19,7 +19,7 @@ function parseSources() {
   try {
     const list = JSON.parse(raw);
     return (Array.isArray(list) ? list : []).filter((s) => s && s.host && s.token).map((s) => ({ host: String(s.host).replace(/\/+$/, ''), token: String(s.token).trim() }));
-  } catch { console.warn('GitLab: GITLAB_SOURCES is not valid JSON, GitLab skipped'); return []; }
+  } catch { console.warn('GitLab: GITLAB_SOURCES is not valid JSON, GitLab skipped'); noteSkipped('GitLab (GITLAB_SOURCES is not valid JSON)'); return []; }
 }
 
 async function get(host, token, path) {
@@ -64,7 +64,7 @@ export async function collectGitLabCommits() {
     try {
       const me = (await get(host, token, '/user')).json; // verifies the token and the host
       console.log(`GitLab ${label}: token ok for user ${me.username}`);
-    } catch (e) { console.warn(`GitLab ${label}: skipped (${e.message}); check host and token scope read_api`); continue; }
+    } catch (e) { console.warn(`GitLab ${label}: skipped (${e.message}); check host and token scope read_api`); noteSkipped(`GitLab ${label}`); continue; }
     let projects = 0, commits = 0;
     try {
       for (let page = '1'; page; ) {
@@ -84,7 +84,7 @@ export async function collectGitLabCommits() {
               }
               cp = c.next;
             }
-          } catch (e) { console.warn(`GitLab ${label}: one project skipped (${e.message})`); }
+          } catch (e) { console.warn(`GitLab ${label}: one project skipped (${e.message})`); noteSkipped(`GitLab ${label}: one project`); }
         }
         page = r.next;
       }

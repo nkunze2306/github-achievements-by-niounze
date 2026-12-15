@@ -57,6 +57,10 @@ inputs:
     description: 'Set to "off" to count the raw numbers GitHub reports (including generated and imported files)'
     required: false
     default: 'on'
+  full-recount:
+    description: 'Set to "true" for a full recount: the line filter cache is ignored and rebuilt, every large commit is read again, and the step FAILS (exit code 1) when anything could not be read (a repo or branch skipped, a commit unreadable). Meant for a daily schedule next to the hourly run.'
+    required: false
+    default: 'false'
   commit:
     description: 'Set to "true" to commit and push the generated files (needs contents: write and a checkout before this step)'
     required: false
@@ -91,6 +95,8 @@ runs:
         STATS_EXCLUDE: ${{ inputs.exclude-lines }}
         STATS_CARD_HIDE: ${{ inputs.card-hide-languages }}
         LINES_FILTER: ${{ inputs.line-filter == 'off' && '0' || '1' }}
+        LINES_RECOUNT: ${{ inputs.full-recount == 'true' && '1' || '0' }}
+        LINES_STRICT: ${{ inputs.full-recount == 'true' && '1' || '0' }}
       run: |
         if [ -n "$INPUT_TIMEZONE" ]; then export ACH_TZ="$INPUT_TIMEZONE" STATS_TZ="$INPUT_TIMEZONE"; fi
         node "${{ github.action_path }}/run.mjs" --out "${{ inputs.output-dir }}"
