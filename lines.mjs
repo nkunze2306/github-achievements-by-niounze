@@ -158,7 +158,8 @@ export async function adjustCommit(c, repo) {
 
 // history.mjs: a page of commits had to be read commit by commit / the numbers of a commit could not be read at all
 export function noteDegraded() { stat.degraded++; }
-export function noteUnreadable(repo, oid) { stat.unreadable++; console.warn(`line counts unreadable, commit counted with 0 lines: ${repo}@${String(oid).slice(0, 8)}`); }
+export function noteUnreadable(repo, oid, why = '') { stat.unreadable++; console.warn(`line counts unreadable, commit counted with 0 lines: ${repo}@${String(oid).slice(0, 8)}${why ? ` (${why})` : ''}`); }
+export const budgetLeft = () => stat.calls < MAX_CALLS; // the REST calls of history.mjs share the budget of the line filter
 
 // same for any source: getFiles() resolves to [{ path, additions, deletions }] or null when the list cannot be read
 export async function adjustWith(c, getFiles) {
