@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from
 import { join } from 'node:path';
 import { renderPage } from './web/page.mjs';
 import { adjustCommit, flushLines } from './lines.mjs';
+import { readHistory, reportSkipped } from './history.mjs';
 import { collectGitLabCommits } from './gitlab.mjs';
 import { mergeBlocks, longestSession } from './sessions.mjs';
 
@@ -125,18 +126,12 @@ async function collectGitHub() {
         after = b.pageInfo.endCursor;
       }
       for (const br of branches) {
-        let after = null;
-        for (let page = 0; page < MAX_PAGES; page++) {
-          const h = (await gql(`query($owner:String!,$name:String!,$ref:String!,$id:ID!,$after:String){ repository(owner:$owner,name:$name){
-            ref(qualifiedName:$ref){ target{ ... on Commit{ history(first:100,after:$after,author:{id:$id}){ pageInfo{hasNextPage endCursor} nodes{ oid committedDate additions deletions message parents{totalCount} } } } } } } }`,
-          { owner, name, ref: `refs/heads/${br}`, id: u.id, after })).repository?.ref?.target?.history;
-          if (!h) break;
-          for (const c of h.nodes) addCommit(await adjustCommit(c, r.nameWithOwner), r.nameWithOwner);
-          if (!h.pageInfo.hasNextPage) break;
-          after = h.pageInfo.endCursor;
-        }
+        // one bad branch no longer drops the other branches of the repo (history.mjs retries and falls back to REST before giving up)
+        try {
+          await readHistory({ gql, repo: r.nameWithOwner, branch: br, userId: u.id, maxPages: MAX_PAGES, onCommit: async (c) => addCommit(await adjustCommit(c, r.nameWithOwner), r.nameWithOwner) });
+        } catch (e) { reportSkipped(`${r.nameWithOwner}@${br}`, e); }
       }
-    } catch (e) { console.warn(`skipped ${r.nameWithOwner}: ${e.message.slice(0, 120)}`); }
+    } catch (e) { reportSkipped(r.nameWithOwner, e); }
   }
   // optional GitLab: only commits authored by you (see gitlab.mjs); duplicates of GitHub commits are skipped by id
   for (const c of await collectGitLabCommits()) addCommit(c, 'gitlab');
