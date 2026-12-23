@@ -248,6 +248,10 @@ Merge commits never count. A huge commit that cannot be read (for example a priv
 
 Something specific to your project (an asset pack inside `Assets/`)? Add it with `exclude-lines: 'Assets/ThirdParty/**,*.dump.txt'` (`*` = one folder level, `**` = any depth). `line-filter: off` shows the raw numbers. The "total in all repos" figure on the card comes from GitHub's repo statistics for all authors and cannot be filtered.
 
+#### When GitLab is not reachable
+
+A university or company GitLab is not always reachable from GitHub's runners. The last known commits are kept in `gitlab-cache.json` (next to the stats, so it is committed): commit id, time rounded to the hour, line counts, languages, merge and AI flag, no messages and no project names. While a host cannot be read, the numbers stay as they were and the run shows a warning. New commits on that host appear once it answers again.
+
 #### Daily full recount
 
 Every run already counts all repos and branches again (nothing is carried over except the answers for large commits in `lines-cache.json`). A run can still come out incomplete when GitHub or GitLab has a bad moment: the hourly run is tolerant and publishes what it got. Add a second, daily schedule that is strict, so an incomplete count is a **red run** (GitHub mails you) instead of a quiet green one. A strict run that fails does not publish, the next hourly run does.

@@ -24,6 +24,7 @@ const wanted = ORDER.filter((c) => asked.includes(c));
 if (!wanted.length) { console.error('No components selected'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 process.env.LINES_CACHE = process.env.LINES_CACHE || join(OUT, 'lines-cache.json'); // answers of the line filter, see lines.mjs
+process.env.GITLAB_CACHE = process.env.GITLAB_CACHE || join(OUT, 'gitlab-cache.json'); // last known GitLab commits, see gitlab.mjs
 console.log(`Components: ${wanted.join(', ')} -> ${OUT}`);
 
 const node = (script, args = [], env = {}) => {
